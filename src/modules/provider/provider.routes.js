@@ -4,9 +4,9 @@ import { protect, authorize } from '../../common/middlewares/auth.middleware.js'
 const router = Router();
 const providerController = new ProviderController();
 
-// Public: Apply to become a provider
-router.post('/apply', providerController.apply);
-
+// Public Provider Routes
+router.get('/', providerController.getProviders);
+router.get('/:id', providerController.getProviderById);
 router.post('/apply', providerController.apply);
 
 // Protected Provider Routes

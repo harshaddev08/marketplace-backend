@@ -68,4 +68,22 @@ export class ProviderController {
       next(error);
     }
   };
+
+  getProviders = async (req, res, next) => {
+    try {
+      const providers = await this.providerService.getProviders(req.query);
+      ApiResponse.success(res, 'Providers fetched successfully', providers);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  getProviderById = async (req, res, next) => {
+    try {
+      const provider = await this.providerService.getProviderById(req.params.id);
+      ApiResponse.success(res, 'Provider fetched successfully', provider);
+    } catch (error) {
+      next(error);
+    }
+  };
 }

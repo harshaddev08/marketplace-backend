@@ -129,4 +129,14 @@ export class ProviderService {
     const total = await jobRepository.calculateEarnings(provider._id);
     return { totalEarnings: total };
   }
+
+  async getProviders(filters = {}) {
+    return await this.providerRepository.findAll(filters);
+  }
+
+  async getProviderById(id) {
+    const provider = await this.providerRepository.findById(id);
+    if (!provider) throw new AppError('Provider not found', 404);
+    return provider;
+  }
 }
