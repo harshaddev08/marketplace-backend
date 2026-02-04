@@ -24,6 +24,16 @@ export class ProviderController {
     }
   };
 
+  updateProfile = async (req, res, next) => {
+    try {
+      const userId = req.user.id;
+      const profile = await this.providerService.updateProfile(userId, req.body);
+      ApiResponse.success(res, 'Provider profile updated', profile);
+    } catch (error) {
+      next(error);
+    }
+  };
+
   apply = async (req, res, next) => {
     try {
       const provider = await this.providerService.applyProvider(req.body);

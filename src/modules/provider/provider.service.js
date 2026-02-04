@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { ProviderRepository } from './provider.repository.js';
 import { UserRepository } from '../user/user.repository.js';
+import { BookingRepository } from '../booking/booking.repository.js';
 import { AppError } from '../../common/errors/AppError.js';
 export class ProviderService {
   providerRepository;
@@ -8,6 +9,7 @@ export class ProviderService {
   constructor() {
     this.providerRepository = new ProviderRepository();
     this.userRepository = new UserRepository();
+    this.bookingRepository = new BookingRepository();
   }
   async createProfile(userId, data) {
     const user = await this.userRepository.findById(userId);
@@ -26,7 +28,43 @@ export class ProviderService {
   async getProfile(userId) {
     const profile = await this.providerRepository.findByUserId(userId);
     if (!profile) throw new AppError('Provider profile not found', 404);
-    return profile;
+
+    return {
+      fullName: profile.user?.name || '',
+      email: profile.user?.email || '',
+      phone: profile.phone || '',
+      city: profile.city || '',
+      service: profile.service || '',
+      experience: profile.experience || '',
+      bio: profile.bio || '',
+    };
+  }
+
+  async updateProfile(userId, data) {
+    const { fullName, email, phone, city, service, experience, bio } = data;
+
+    // 1. Update User (Name, Email)
+    if (fullName || email) {
+      const updateData = {};
+      if (fullName) updateData.name = fullName;
+      if (email) updateData.email = email;
+      await this.userRepository.update(userId, updateData);
+    }
+
+    // 2. Update Provider (Other fields)
+    const providerUpdateData = {};
+    if (phone) providerUpdateData.phone = phone;
+    if (city) providerUpdateData.city = city;
+    if (service) providerUpdateData.service = service;
+    if (experience) providerUpdateData.experience = experience;
+    if (bio) providerUpdateData.bio = bio;
+
+    if (Object.keys(providerUpdateData).length > 0) {
+      await this.providerRepository.updateByUserId(userId, providerUpdateData);
+    }
+
+    // 3. Return updated profile
+    return await this.getProfile(userId);
   }
 
   async applyProvider(data) {
@@ -75,21 +113,11 @@ export class ProviderService {
     const provider = await this.providerRepository.findByUserId(userId);
     if (!provider) throw new AppError('Provider profile not found', 404);
 
-    // We need to access JobRepository here.
-    // Since we didn't inject it in constructor, let's instantiate it or import it.
-    // Ideally, we should use dependency injection or a cleaner architecture,
-    // but for now, we'll instantiate it here or use a service method if circular deps allow.
-    // To avoid circular dependency issues between services, using Repository directly is safer.
-
-    // Import JobRepository dynamically or at top if checking for circular deps.
-    // Let's assume standard import at top works for now (ESM handles hoisting/circular refs better than CJS but still careful).
-
-    // Actually, let's look at imports.
-    const { JobRepository } = await import('../job/job.repository.js');
-    const jobRepository = new JobRepository();
-
-    const activeJobs = await jobRepository.countByProvider(provider._id, { status: 'accepted' });
-    const earnings = await jobRepository.calculateEarnings(provider._id);
+    // Logic changed: Booking uses 'confirmed' for active jobs
+    const activeJobs = await this.bookingRepository.countByProvider(provider._id, {
+      status: 'confirmed',
+    });
+    const earnings = await this.bookingRepository.calculateEarnings(provider._id);
 
     return {
       totalEarnings: earnings,
@@ -103,30 +131,21 @@ export class ProviderService {
     const provider = await this.providerRepository.findByUserId(userId);
     if (!provider) throw new AppError('Provider profile not found', 404);
 
-    const { JobRepository } = await import('../job/job.repository.js');
-    const jobRepository = new JobRepository();
-
-    return await jobRepository.findUpcomingByProvider(provider._id);
+    return await this.bookingRepository.findUpcomingByProvider(provider._id);
   }
 
   async getJobRequests(userId) {
     const provider = await this.providerRepository.findByUserId(userId);
     if (!provider) throw new AppError('Provider profile not found', 404);
 
-    const { JobRepository } = await import('../job/job.repository.js');
-    const jobRepository = new JobRepository();
-
-    return await jobRepository.findByProvider(provider._id, { status: 'pending' });
+    return await this.bookingRepository.findByProvider(provider._id, { status: 'pending' });
   }
 
   async getEarnings(userId) {
     const provider = await this.providerRepository.findByUserId(userId);
     if (!provider) throw new AppError('Provider profile not found', 404);
 
-    const { JobRepository } = await import('../job/job.repository.js');
-    const jobRepository = new JobRepository();
-
-    const total = await jobRepository.calculateEarnings(provider._id);
+    const total = await this.bookingRepository.calculateEarnings(provider._id);
     return { totalEarnings: total };
   }
 
@@ -135,6 +154,9 @@ export class ProviderService {
   }
 
   async getProviderById(id) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new AppError('Invalid Provider ID', 400);
+    }
     const provider = await this.providerRepository.findById(id);
     if (!provider) throw new AppError('Provider not found', 404);
     return provider;

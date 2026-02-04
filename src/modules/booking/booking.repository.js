@@ -37,6 +37,14 @@ export class BookingRepository {
       },
       { $unwind: '$providerUser' },
       {
+        $lookup: {
+          from: 'reviews',
+          localField: '_id',
+          foreignField: 'booking',
+          as: 'review',
+        },
+      },
+      {
         $project: {
           _id: 0,
           id: '$_id',
@@ -47,15 +55,10 @@ export class BookingRepository {
             $concat: [{ $dateToString: { format: '%b %d, %Y', date: '$date' } }, ' at ', '$time'],
           },
           price: { $concat: [{ $literal: '$' }, { $toString: '$price' }] },
-          status: {
-            $cond: {
-              if: { $eq: ['$status', 'confirmed'] },
-              then: 'active',
-              else: '$status',
-            },
-          },
+          status: '$status',
           description: { $ifNull: ['$notes', ''] },
           createdAt: 1,
+          isReviewed: { $gt: [{ $size: '$review' }, 0] },
         },
       },
       { $sort: { createdAt: -1 } },
@@ -87,13 +90,7 @@ export class BookingRepository {
             $concat: [{ $dateToString: { format: '%b %d, %Y', date: '$date' } }, ' at ', '$time'],
           },
           price: { $concat: [{ $literal: '$' }, { $toString: '$price' }] },
-          status: {
-            $cond: {
-              if: { $eq: ['$status', 'confirmed'] },
-              then: 'active',
-              else: '$status',
-            },
-          },
+          status: '$status',
           description: { $ifNull: ['$notes', ''] },
           createdAt: 1,
         },
@@ -110,5 +107,34 @@ export class BookingRepository {
 
   async delete(id) {
     return await Booking.findByIdAndDelete(id);
+  }
+  async findByProvider(providerId, filter = {}) {
+    return await Booking.find({ provider: providerId, ...filter })
+      .populate('customer', 'name email phone')
+      .sort({ createdAt: -1 });
+  }
+
+  async findUpcomingByProvider(providerId) {
+    // Note: Booking uses 'confirmed' instead of 'accepted'
+
+    return await Booking.find({
+      provider: providerId,
+      status: 'confirmed',
+      date: { $gte: new Date() },
+    })
+      .populate('customer', 'name email phone')
+      .sort({ date: 1 });
+  }
+
+  async countByProvider(providerId, filter = {}) {
+    return await Booking.countDocuments({ provider: providerId, ...filter });
+  }
+
+  async calculateEarnings(providerId) {
+    const result = await Booking.aggregate([
+      { $match: { provider: providerId, status: 'completed' } },
+      { $group: { _id: null, total: { $sum: '$price' } } },
+    ]);
+    return result[0]?.total || 0;
   }
 }

@@ -7,7 +7,11 @@ export class ProviderRepository {
   }
 
   async findByUserId(userId) {
-    return await Provider.findOne({ user: userId });
+    return await Provider.findOne({ user: userId }).populate('user', 'name email');
+  }
+
+  async updateByUserId(userId, data) {
+    return await Provider.findOneAndUpdate({ user: userId }, data, { new: true });
   }
 
   async findByLocation(long, lat, maxDistanceInMeters) {
@@ -61,6 +65,25 @@ export class ProviderRepository {
       pipeline.push({ $match: match });
     }
 
+    // Lookup reviews count
+    pipeline.push({
+      $lookup: {
+        from: 'reviews',
+        let: { providerId: '$_id' },
+        pipeline: [
+          { $match: { $expr: { $eq: ['$provider', '$$providerId'] } } },
+          { $count: 'count' },
+        ],
+        as: 'reviewStats',
+      },
+    });
+
+    pipeline.push({
+      $addFields: {
+        reviewsCount: { $ifNull: [{ $arrayElemAt: ['$reviewStats.count', 0] }, 0] },
+      },
+    });
+
     // 4. Handling Sort
     const sortOrder = {};
     if (sort === 'rating') {
@@ -111,6 +134,22 @@ export class ProviderRepository {
         },
       },
       { $unwind: '$user' },
+      {
+        $lookup: {
+          from: 'reviews',
+          let: { providerId: '$_id' },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$provider', '$$providerId'] } } },
+            { $count: 'count' },
+          ],
+          as: 'reviewStats',
+        },
+      },
+      {
+        $addFields: {
+          reviewsCount: { $ifNull: [{ $arrayElemAt: ['$reviewStats.count', 0] }, 0] },
+        },
+      },
       {
         $project: {
           _id: 0,
