@@ -4,6 +4,7 @@ const BookingSchema = new Schema(
   {
     customer: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     provider: { type: Schema.Types.ObjectId, ref: 'Provider', required: true },
+    serviceId: { type: Schema.Types.ObjectId, ref: 'Service' },
     service: { type: String, required: true },
     date: { type: Date, required: true },
     time: { type: String, required: true },

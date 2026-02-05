@@ -78,6 +78,16 @@ export class ProviderRepository {
       },
     });
 
+    // Lookup services
+    pipeline.push({
+      $lookup: {
+        from: 'services',
+        localField: '_id',
+        foreignField: 'provider',
+        as: 'services',
+      },
+    });
+
     pipeline.push({
       $addFields: {
         reviewsCount: { $ifNull: [{ $arrayElemAt: ['$reviewStats.count', 0] }, 0] },
@@ -114,6 +124,21 @@ export class ProviderRepository {
         location: { $ifNull: ['$city', 'Various Locations'] },
         isVerified: { $eq: ['$status', 'approved'] },
         avatar: { $literal: undefined }, // Add logic for avatar if needed
+        services: {
+          $map: {
+            input: '$services',
+            as: 's',
+            in: {
+              _id: '$$s._id',
+              name: '$$s.name',
+              description: '$$s.description',
+              price: '$$s.price',
+              duration: '$$s.duration',
+              category: '$$s.category',
+              isPrimary: '$$s.isPrimary',
+            },
+          },
+        },
       },
     });
 
@@ -146,6 +171,14 @@ export class ProviderRepository {
         },
       },
       {
+        $lookup: {
+          from: 'services',
+          localField: '_id',
+          foreignField: 'provider',
+          as: 'services',
+        },
+      },
+      {
         $addFields: {
           reviewsCount: { $ifNull: [{ $arrayElemAt: ['$reviewStats.count', 0] }, 0] },
         },
@@ -156,6 +189,7 @@ export class ProviderRepository {
           id: '$_id',
           name: '$user.name',
           category: '$service',
+          bio: '$bio',
           rating: { $ifNull: ['$metrics.rating', 0] },
           reviewsCount: { $ifNull: ['$reviewsCount', 0] },
           hourlyRate: { $ifNull: ['$hourlyRate', 0] },
@@ -163,6 +197,21 @@ export class ProviderRepository {
           location: { $ifNull: ['$city', 'Various Locations'] },
           isVerified: { $eq: ['$status', 'approved'] },
           avatar: { $literal: undefined },
+          services: {
+            $map: {
+              input: '$services',
+              as: 's',
+              in: {
+                _id: '$$s._id',
+                name: '$$s.name',
+                description: '$$s.description',
+                price: '$$s.price',
+                duration: '$$s.duration',
+                category: '$$s.category',
+                isPrimary: '$$s.isPrimary',
+              },
+            },
+          },
         },
       },
     ];
