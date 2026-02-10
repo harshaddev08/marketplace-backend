@@ -21,4 +21,14 @@ export class AuthController {
       next(error);
     }
   };
+
+  getMe = async (req, res, next) => {
+    try {
+      // req.user is set by the protect middleware
+      const user = req.user;
+      ApiResponse.success(res, 'Current user fetched successfully', { user });
+    } catch (error) {
+      next(error);
+    }
+  };
 }

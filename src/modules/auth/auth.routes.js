@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { AuthController } from './auth.controller.js';
 import { validate } from '../../common/middlewares/validate.middleware.js';
+import { protect } from '../../common/middlewares/auth.middleware.js';
 import { registerSchema, loginSchema } from './auth.validation.js';
 const router = Router();
 const authController = new AuthController();
 router.post('/register', validate(registerSchema), authController.register);
 router.post('/login', validate(loginSchema), authController.login);
+router.get('/me', protect, authController.getMe);
 export default router;
