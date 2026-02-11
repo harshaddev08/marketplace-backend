@@ -5,7 +5,7 @@ const router = Router();
 const providerController = new ProviderController();
 
 // Public Provider Routes
-router.get('/', providerController.getProviders);
+router.get('/', protect, authorize('user', 'provider'), providerController.getProviders);
 router.post('/apply', providerController.apply);
 
 // Protected Provider Routes (Must come before /:id)

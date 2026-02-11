@@ -26,7 +26,8 @@ export class ProviderRepository {
   }
 
   async findAll(filters = {}) {
-    const { category, search, sort, city } = filters;
+    const { category, search, sort, city, page = 1, limit = 10, status, isAdmin = false } = filters;
+    const skip = (page - 1) * limit;
     const pipeline = [];
 
     // 1. Join with users collection
@@ -44,6 +45,14 @@ export class ProviderRepository {
 
     // 3. Build Match query
     const match = {};
+
+    // If not admin, only show approved providers
+    if (!isAdmin) {
+      match.status = 'approved';
+    } else if (status && status !== 'all') {
+      // Admin can filter by specific status
+      match.status = status;
+    }
 
     if (category && category !== 'All Categories') {
       match.service = category;
@@ -108,41 +117,59 @@ export class ProviderRepository {
       sortOrder.createdAt = -1; // Default sort
     }
 
-    pipeline.push({ $sort: sortOrder });
-
-    // 5. Project to match frontend Provider interface exactly
+    // 5. Facet for Pagination and Data
     pipeline.push({
-      $project: {
-        _id: 0,
-        id: '$_id',
-        name: '$user.name',
-        category: '$service',
-        rating: { $ifNull: ['$metrics.rating', 0] },
-        reviewsCount: { $ifNull: ['$reviewsCount', 0] },
-        hourlyRate: { $ifNull: ['$hourlyRate', 0] },
-        experience: { $ifNull: ['$experience', 0] },
-        location: { $ifNull: ['$city', 'Various Locations'] },
-        isVerified: { $eq: ['$status', 'approved'] },
-        avatar: { $literal: undefined }, // Add logic for avatar if needed
-        services: {
-          $map: {
-            input: '$services',
-            as: 's',
-            in: {
-              _id: '$$s._id',
-              name: '$$s.name',
-              description: '$$s.description',
-              price: '$$s.price',
-              duration: '$$s.duration',
-              category: '$$s.category',
-              isPrimary: '$$s.isPrimary',
+      $facet: {
+        metadata: [{ $count: 'total' }],
+        data: [
+          { $sort: sortOrder },
+          { $skip: parseInt(skip) },
+          { $limit: parseInt(limit) },
+          {
+            $project: {
+              _id: 0,
+              id: '$_id',
+              name: '$user.name',
+              category: '$service',
+              rating: { $ifNull: ['$metrics.rating', 0] },
+              reviewsCount: { $ifNull: ['$reviewsCount', 0] },
+              hourlyRate: { $ifNull: ['$hourlyRate', 0] },
+              experience: { $ifNull: ['$experience', 0] },
+              location: { $ifNull: ['$city', 'Various Locations'] },
+              isVerified: { $eq: ['$status', 'approved'] },
+              status: '$status',
+              avatar: { $literal: undefined },
+              services: {
+                $map: {
+                  input: '$services',
+                  as: 's',
+                  in: {
+                    _id: '$$s._id',
+                    name: '$$s.name',
+                    description: '$$s.description',
+                    price: '$$s.price',
+                    duration: '$$s.duration',
+                    category: '$$s.category',
+                    isPrimary: '$$s.isPrimary',
+                  },
+                },
+              },
             },
           },
-        },
+        ],
       },
     });
 
-    return await Provider.aggregate(pipeline);
+    const result = await Provider.aggregate(pipeline);
+    const total = result[0]?.metadata[0]?.total || 0;
+    const providers = result[0]?.data || [];
+
+    return {
+      providers,
+      total,
+      page: parseInt(page),
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findById(id) {
